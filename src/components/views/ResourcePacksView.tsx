@@ -11,15 +11,18 @@ import {
   X,
 } from 'lucide-react';
 import { ASSETS } from '../../data/defaults';
-import type { StagedPack } from '../../types/prism';
-import { inspectUploadedPack } from '../../utils/packBuilder';
+import type { CrosshairConfig, StagedPack } from '../../types/prism';
+import { inspectUploadedPack, triggerDownload } from '../../utils/packBuilder';
 import { formatBytes } from '../../utils/prismLogic';
+import { CrosshairPreview } from '../CrosshairPreview';
 import { ToggleSwitch } from '../ToggleSwitch';
 
 interface ResourcePacksViewProps {
   packs: StagedPack[];
   targetBedrockVersion: string;
   confirmBeforeExport: boolean;
+  crosshair?: CrosshairConfig;
+  lowFireEnabled?: boolean;
   onAddPack: (pack: StagedPack) => void;
   onTogglePack: (id: string, enabled: boolean) => void;
   onDeletePack: (id: string) => void;
@@ -31,6 +34,8 @@ export function ResourcePacksView({
   packs,
   targetBedrockVersion,
   confirmBeforeExport,
+  crosshair,
+  lowFireEnabled = true,
   onAddPack,
   onTogglePack,
   onDeletePack,
@@ -82,15 +87,31 @@ export function ResourcePacksView({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={importing}
-          className="h-11 px-5 rounded-xl prism-gradient-btn font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-50"
-        >
-          <Upload className="w-4 h-4" />
-          <span>{importing ? 'Inspecting...' : 'Import .mcpack / .mcaddon'}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const raw = window.localStorage.getItem('prism_client_workspace_v1') || '{}';
+              const blob = new Blob([raw], { type: 'application/json' });
+              const date = new Date().toISOString().slice(0, 10);
+              triggerDownload(blob, `prism_packs_backup_${date}.json`);
+              onNotify('Exported workspace pack queue backup.', 'success');
+            }}
+            className="h-11 px-4 rounded-xl bg-[#0F131C] border border-white/[0.1] hover:bg-white/[0.06] text-xs font-medium text-slate-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <Download className="w-4 h-4" />
+            <span>Backup Queue</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={importing}
+            className="h-11 px-5 rounded-xl prism-gradient-btn font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-50"
+          >
+            <Upload className="w-4 h-4" />
+            <span>{importing ? 'Inspecting...' : 'Import .mcpack / .mcaddon'}</span>
+          </button>
+        </div>
 
         <input
           ref={fileInputRef}
@@ -100,6 +121,43 @@ export function ResourcePacksView({
           className="hidden"
           onChange={(e) => handleFiles(e.target.files)}
         />
+      </div>
+
+      {/* Live Generated Texture Preview Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#0F131C]/75 p-4 flex items-center gap-4">
+          <div className="w-16 h-16 rounded-xl bg-[#080B12] border border-white/[0.1] flex items-center justify-center shrink-0">
+            {crosshair ? (
+              <CrosshairPreview config={crosshair} />
+            ) : (
+              <div className="w-3 h-3 rounded-full border border-[var(--prism-accent)]" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-white">Crosshair Texture Preview</div>
+            <div className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+              Exported as <span className="font-mono text-slate-300">textures/ui/cross_hair.png</span> inside your generated .mcpack using active style ({crosshair?.style ?? 'prism'}).
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-white/[0.08] bg-[#0F131C]/75 p-4 flex items-center gap-4">
+          <div className="w-16 h-16 rounded-xl bg-[#080B12] border border-white/[0.1] overflow-hidden relative shrink-0">
+            <div
+              className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-orange-500/80 via-amber-400/50 to-transparent transition-all"
+              style={{ height: lowFireEnabled ? '36%' : '82%' }}
+            />
+            <div className="absolute inset-x-2 top-2 text-[9px] font-mono text-slate-400 text-center">
+              {lowFireEnabled ? 'LOW' : 'VANILLA'}
+            </div>
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-white">Fire Overlay Preview</div>
+            <div className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+              Exported as <span className="font-mono text-slate-300">fire_0.png</span> / <span className="font-mono text-slate-300">fire_1.png</span>. {lowFireEnabled ? 'Low-fire height keeps combat visibility clear.' : 'Standard full-height flame texture.'}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Drop Zone */}
@@ -260,7 +318,13 @@ export function ResourcePacksView({
               {detailPack.manifest ? (
                 <div className="space-y-3">
                   <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] p-4 space-y-1.5">
-                    <div className="text-slate-400">Manifest UUID</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400">Manifest Validation</span>
+                      <span className="font-mono text-emerald-300">
+                        format_v{detailPack.manifest.formatVersion} · {detailPack.manifest.moduleTypes.join(', ') || 'resources'}
+                      </span>
+                    </div>
+                    <div className="text-slate-400 pt-1">Manifest UUID</div>
                     <div className="font-mono text-white break-all">{detailPack.manifest.uuid}</div>
                     <div className="pt-2 space-y-1">
                       {detailPack.manifest.compatibilityNotes.map((note, idx) => (

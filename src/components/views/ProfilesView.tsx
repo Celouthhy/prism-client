@@ -128,6 +128,28 @@ export function ProfilesView({
         </div>
       </div>
 
+      {/* Clear Instance & Compatibility State Model */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div className="rounded-xl border border-white/[0.08] bg-[#0F131C]/75 p-3.5 space-y-1">
+          <div className="font-semibold text-white">1. Detected</div>
+          <p className="text-slate-400 leading-relaxed">
+            Android PackageManager found <span className="font-mono text-slate-300">com.mojang.minecraftpe</span> and read its ABI/version without touching its files.
+          </p>
+        </div>
+        <div className="rounded-xl border border-white/[0.08] bg-[#0F131C]/75 p-3.5 space-y-1">
+          <div className="font-semibold text-cyan-300">2. Initialized</div>
+          <p className="text-slate-400 leading-relaxed">
+            PRISM created its own workspace folder for configs, packs, and backups. This alone does not isolate official Minecraft storage.
+          </p>
+        </div>
+        <div className="rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3.5 space-y-1">
+          <div className="font-semibold text-amber-300">3. Verified</div>
+          <p className="text-slate-300 leading-relaxed">
+            Confirmed separate Bedrock storage plus verified native backend. Currently unavailable on single-profile Android (<span className="font-mono">NO_FOV_HOOK</span>).
+          </p>
+        </div>
+      </div>
+
       {/* Create profile panel */}
       {createOpen && (
         <form

@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -45,7 +46,12 @@ public class PrismOverlayService extends Service {
     public static volatile boolean isRunning = false;
 
     private static final String CHANNEL_ID = "prism_overlay_channel";
+    private static final String PREFS_NAME = "prism_overlay_prefs";
     private static final int NOTIFICATION_ID = 7021;
+
+    private SharedPreferences prefs;
+    private WindowManager.LayoutParams pillParams;
+    private WindowManager.LayoutParams zoomParams;
 
     private WindowManager windowManager;
     private View crosshairView;
@@ -119,6 +125,7 @@ public class PrismOverlayService extends Service {
     public void onCreate() {
         super.onCreate();
         windowManager = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+        prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         startTimestamp = System.currentTimeMillis();
         isRunning = true;
         startForegroundSafely();
@@ -131,9 +138,14 @@ public class PrismOverlayService extends Service {
                 stopSelf();
                 return START_NOT_STICKY;
             }
-            showCrosshair = intent.getBooleanExtra("showCrosshair", showCrosshair);
-            showFps = intent.getBooleanExtra("showFps", showFps);
-            showZoomButton = intent.getBooleanExtra("showZoomButton", showZoomButton);
+            showCrosshair = intent.getBooleanExtra("showCrosshair", prefs.getBoolean("showCrosshair", showCrosshair));
+            showFps = intent.getBooleanExtra("showFps", prefs.getBoolean("showFps", showFps));
+            showZoomButton = intent.getBooleanExtra("showZoomButton", prefs.getBoolean("showZoomButton", showZoomButton));
+            prefs.edit()
+                .putBoolean("showCrosshair", showCrosshair)
+                .putBoolean("showFps", showFps)
+                .putBoolean("showZoomButton", showZoomButton)
+                .apply();
             zoomLevel = Math.max(2.0f, Math.min(50.0f, intent.getFloatExtra("zoomLevel", zoomLevel)));
             zoomTransitionMs = Math.max(60, Math.min(600, intent.getIntExtra("zoomTransitionMs", zoomTransitionMs)));
             zoomSensitivityScale = Math.max(0.1f, Math.min(1.5f, intent.getFloatExtra("zoomSensitivityScale", zoomSensitivityScale)));
@@ -276,8 +288,9 @@ public class PrismOverlayService extends Service {
             PixelFormat.TRANSLUCENT
         );
         params.gravity = Gravity.TOP | Gravity.START;
-        params.x = dp(16);
-        params.y = dp(90);
+        params.x = prefs.getInt("pillX", dp(16));
+        params.y = prefs.getInt("pillY", dp(90));
+        pillParams = params;
 
         LinearLayout pill = new LinearLayout(this);
         pill.setOrientation(LinearLayout.HORIZONTAL);
@@ -335,6 +348,8 @@ public class PrismOverlayService extends Service {
                             if (expandedPanel != null) {
                                 expandedPanel.setVisibility(expanded ? View.VISIBLE : View.GONE);
                             }
+                        } else {
+                            prefs.edit().putInt("pillX", params.x).putInt("pillY", params.y).apply();
                         }
                         return true;
                 }
@@ -383,11 +398,64 @@ public class PrismOverlayService extends Service {
         Button crossBtn = makePanelButton("Toggle Crosshair", "#1FFFFFFF", "#FFFFFF");
         crossBtn.setOnClickListener(v -> {
             showCrosshair = !showCrosshair;
-            if (crosshairView != null) {
+            prefs.edit().putBoolean("showCrosshair", showCrosshair).apply();
+            if (crosshairView == null && showCrosshair) {
+                addCrosshairOverlay();
+            } else if (crosshairView != null) {
                 crosshairView.setVisibility(showCrosshair ? View.VISIBLE : View.GONE);
             }
         });
         expandedPanel.addView(crossBtn);
+
+        Button fpsToggleBtn = makePanelButton("Toggle FPS Readout", "#1FFFFFFF", "#FFFFFF");
+        fpsToggleBtn.setOnClickListener(v -> {
+            showFps = !showFps;
+            prefs.edit().putBoolean("showFps", showFps).apply();
+            if (fpsText != null) {
+                fpsText.setText(showFps ? "-- FPS" : "HUD");
+            }
+            if (showFps && frameCallback == null) {
+                startFrameMonitor();
+            }
+        });
+        expandedPanel.addView(fpsToggleBtn);
+
+        Button zoomToggleBtn = makePanelButton("Toggle Zoom Button", "#1FFFFFFF", "#FFFFFF");
+        zoomToggleBtn.setOnClickListener(v -> {
+            showZoomButton = !showZoomButton;
+            prefs.edit().putBoolean("showZoomButton", showZoomButton).apply();
+            if (zoomWidget != null) {
+                zoomWidget.setVisibility(showZoomButton ? View.VISIBLE : View.GONE);
+            } else if (showZoomButton) {
+                addFloatingZoomControl();
+            }
+        });
+        expandedPanel.addView(zoomToggleBtn);
+
+        Button resetPosBtn = makePanelButton("Reset Positions", "#1FFFFFFF", "#94A3B8");
+        resetPosBtn.setOnClickListener(v -> {
+            int defPillX = dp(16);
+            int defPillY = dp(90);
+            int defZoomX = dp(20);
+            int defZoomY = dp(110);
+            prefs.edit()
+                .putInt("pillX", defPillX)
+                .putInt("pillY", defPillY)
+                .putInt("zoomX", defZoomX)
+                .putInt("zoomY", defZoomY)
+                .apply();
+            if (pillParams != null && rootWidget != null) {
+                pillParams.x = defPillX;
+                pillParams.y = defPillY;
+                windowManager.updateViewLayout(rootWidget, pillParams);
+            }
+            if (zoomParams != null && zoomWidget != null) {
+                zoomParams.x = defZoomX;
+                zoomParams.y = defZoomY;
+                windowManager.updateViewLayout(zoomWidget, zoomParams);
+            }
+        });
+        expandedPanel.addView(resetPosBtn);
 
         Button closeBtn = makePanelButton("Close Overlay", "#33FF4D6D", "#FF8FA3");
         closeBtn.setOnClickListener(v -> stopSelf());
@@ -595,8 +663,9 @@ public class PrismOverlayService extends Service {
             PixelFormat.TRANSLUCENT
         );
         params.gravity = Gravity.BOTTOM | Gravity.END;
-        params.x = dp(20);
-        params.y = dp(110);
+        params.x = prefs.getInt("zoomX", dp(20));
+        params.y = prefs.getInt("zoomY", dp(110));
+        zoomParams = params;
 
         zoomWidget.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
@@ -630,6 +699,9 @@ public class PrismOverlayService extends Service {
                         return true;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
+                        if (moved) {
+                            prefs.edit().putInt("zoomX", params.x).putInt("zoomY", params.y).apply();
+                        }
                         if ("hold".equals(zoomMode)) {
                             dispatchZoomIpc(false);
                         } else if (!moved && event.getAction() == MotionEvent.ACTION_UP) {

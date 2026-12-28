@@ -425,6 +425,8 @@ export default function App() {
               packs={workspace.packs}
               targetBedrockVersion={workspace.settings.targetBedrockVersion}
               confirmBeforeExport={workspace.settings.confirmBeforePackExport}
+              crosshair={activeProfile.crosshair}
+              lowFireEnabled={activeProfile.modules.some((m) => m.id === 'low_fire' && m.enabled)}
               onAddPack={(pack) =>
                 setWorkspace((prev) => ({ ...prev, packs: [pack, ...prev.packs] }))
               }

@@ -1,6 +1,10 @@
 // PRISM CLIENT — Reproducible NDK/CMake configuration for Capacitor Android
 // Applied into android/app/build.gradle by .github/workflows/build-apk.yml
 // or manually inside Android Studio.
+//
+// Uses c++_static so libprism_loader.so is completely self-contained (zero
+// external libc++_shared.so runtime dependency) and stores it uncompressed
+// and 16 KB page-aligned inside the single APK (lib/arm64-v8a/libprism_loader.so).
 
 android {
     defaultConfig {
@@ -10,7 +14,7 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags '-std=c++20'
-                arguments '-DANDROID_STL=c++_shared', '-DPRISM_BUILD_TESTS=OFF'
+                arguments '-DANDROID_STL=c++_static', '-DPRISM_BUILD_TESTS=OFF'
             }
         }
     }
@@ -19,6 +23,13 @@ android {
         cmake {
             path file('src/main/cpp/CMakeLists.txt')
             version '3.22.1'
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+            pickFirsts += ['lib/arm64-v8a/libprism_loader.so']
         }
     }
 }

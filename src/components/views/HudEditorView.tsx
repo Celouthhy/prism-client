@@ -28,9 +28,18 @@ export function HudEditorView({
   const [draggingId, setDraggingId] = useState<HudElementId | null>(null);
   const [pressedKeys, setPressedKeys] = useState<Record<string, boolean>>({});
   const [cpsCount, setCpsCount] = useState(0);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const clickTimestamps = useRef<number[]>([]);
 
-  const selected = elements.find((e) => e.id === selectedId) || elements[0];
+  // Backward-compatible hydration so saved profiles created before 'timer' still show it
+  const resolvedElements: HudElementState[] = elements.some((e) => e.id === 'timer')
+    ? elements
+    : [
+        ...elements,
+        { id: 'timer', label: 'Session Timer', visible: true, x: 3, y: 26, scale: 0.95, opacity: 90, showBackground: true },
+      ];
+
+  const selected = resolvedElements.find((e) => e.id === selectedId) || resolvedElements[0];
 
   // Track real WASD presses for Keystrokes preview
   useEffect(() => {
@@ -54,18 +63,24 @@ export function HudEditorView({
     };
   }, []);
 
-  // Decay CPS clicks every 250ms
+  // Decay CPS clicks every 250ms & tick live session timer every second
   useEffect(() => {
     const timer = window.setInterval(() => {
       const now = Date.now();
       clickTimestamps.current = clickTimestamps.current.filter((t) => now - t <= 1000);
       setCpsCount(clickTimestamps.current.length);
     }, 250);
-    return () => window.clearInterval(timer);
+    const sessionTick = window.setInterval(() => {
+      setElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+      window.clearInterval(sessionTick);
+    };
   }, []);
 
   const updateOne = (id: HudElementId, patch: Partial<HudElementState>) => {
-    onUpdateElements(elements.map((el) => (el.id === id ? { ...el, ...patch } : el)));
+    onUpdateElements(resolvedElements.map((el) => (el.id === id ? { ...el, ...patch } : el)));
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -109,6 +124,15 @@ export function HudEditorView({
             CPS: {cpsCount}
           </div>
         );
+      case 'timer': {
+        const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+        const secs = String(elapsedSec % 60).padStart(2, '0');
+        return (
+          <div className={`px-2.5 py-1 rounded-lg font-mono text-xs tabular-nums text-white whitespace-nowrap ${plateClass}`}>
+            {mins}:{secs}
+          </div>
+        );
+      }
       case 'coords':
         return (
           <div className={`px-2.5 py-1 rounded-lg font-mono text-[11px] tabular-nums text-white whitespace-nowrap ${plateClass}`}>
@@ -234,7 +258,7 @@ export function HudEditorView({
           <CrosshairPreview config={crosshair} />
         </div>
 
-        {elements
+        {resolvedElements
           .filter((el) => el.visible)
           .map((el) => {
             const isSelected = el.id === selectedId;
@@ -271,12 +295,17 @@ export function HudEditorView({
           })}
       </div>
 
+      {/* Honest layer note */}
+      <div className="rounded-xl border border-white/[0.08] bg-[#0F131C]/60 px-4 py-3 text-xs text-slate-300 leading-relaxed">
+        <strong className="text-white">Layer breakdown:</strong> FPS, CPS, Session Timer, and Crosshair run live in the Android overlay (<span className="font-mono text-[var(--prism-accent)]">SYSTEM_ALERT_WINDOW</span>). Coordinates, Compass, and Armor require a world/server Behavior Pack (<span className="font-mono">@minecraft/server</span>). Keystrokes shown above are a layout preview.
+      </div>
+
       {/* Element Picker & Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-1 rounded-2xl border border-white/[0.08] bg-[#0F131C]/80 p-4 space-y-2">
           <h2 className="font-display text-base font-semibold text-white px-1 pb-1">Elements</h2>
           <div className="divide-y divide-white/[0.06]">
-            {elements.map((el) => {
+            {resolvedElements.map((el) => {
               const active = el.id === selectedId;
               return (
                 <div

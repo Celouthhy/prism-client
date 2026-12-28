@@ -114,6 +114,7 @@ export interface PerformanceConfig {
 export type HudElementId =
   | 'fps'
   | 'cps'
+  | 'timer'
   | 'keystrokes'
   | 'compass'
   | 'armor'

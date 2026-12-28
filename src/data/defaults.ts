@@ -388,6 +388,7 @@ export function createDefaultHudElements(): HudElementState[] {
   return [
     { id: 'fps', label: 'FPS', visible: true, x: 3, y: 4, scale: 1.0, opacity: 92, showBackground: true },
     { id: 'cps', label: 'CPS', visible: true, x: 3, y: 15, scale: 1.0, opacity: 92, showBackground: true },
+    { id: 'timer', label: 'Session Timer', visible: true, x: 3, y: 26, scale: 0.95, opacity: 90, showBackground: true },
     { id: 'compass', label: 'Compass', visible: true, x: 38, y: 4, scale: 1.0, opacity: 90, showBackground: true },
     { id: 'keystrokes', label: 'Keystrokes', visible: true, x: 80, y: 6, scale: 0.95, opacity: 88, showBackground: true },
     { id: 'coords', label: 'Coords', visible: true, x: 3, y: 80, scale: 0.95, opacity: 88, showBackground: true },

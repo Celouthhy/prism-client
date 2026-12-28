@@ -262,6 +262,41 @@ export function PerformanceView({
           </button>
         </section>
       </div>
+
+      {/* Honest Bedrock Impact Breakdown */}
+      <section className="rounded-2xl border border-white/[0.08] bg-[#0F131C]/80 p-5 space-y-4">
+        <div className="flex items-center gap-2 text-white">
+          <Info className="w-4 h-4 text-[var(--prism-accent)]" />
+          <h2 className="font-display text-base font-semibold">What Actually Affects Bedrock?</h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div className="rounded-xl bg-emerald-500/[0.06] border border-emerald-500/20 p-4 space-y-1.5">
+            <div className="font-semibold text-emerald-300">Works via Exported .mcpack</div>
+            <p className="text-slate-300 leading-relaxed">
+              Particle sprite reduction, flipbook animation overrides, low-fire overlay height,
+              minimal rain/snow, and softened entity shadow textures apply inside Bedrock once
+              imported under Global Resources.
+            </p>
+          </div>
+          <div className="rounded-xl bg-cyan-500/[0.06] border border-cyan-500/20 p-4 space-y-1.5">
+            <div className="font-semibold text-cyan-300">Apply in Bedrock Video Settings</div>
+            <p className="text-slate-300 leading-relaxed">
+              Render distance ({performance.chunkDistanceTarget} chunks recommended), Fancy Leaves,
+              Beautiful Skies, and Smooth Lighting are controlled inside Minecraft&apos;s own
+              Settings or <span className="font-mono">options.txt</span>.
+            </p>
+          </div>
+          <div className="rounded-xl bg-amber-500/[0.06] border border-amber-500/20 p-4 space-y-1.5">
+            <div className="font-semibold text-amber-300">Requires Verified Native Backend</div>
+            <p className="text-slate-300 leading-relaxed">
+              Live in-process FPS unlocking, dynamic render-scale overrides, and camera FOV hooks
+              are not active without a verified <span className="font-mono">PrismCameraAdapter</span>{' '}
+              backend (<span className="font-mono">NO_FOV_HOOK</span>).
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

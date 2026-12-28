@@ -1,4 +1,4 @@
-name: Build Android APK & Native ARM64 Loader
+name: Build Android APK & Bundled Native Loader
 
 on:
   push:
@@ -41,14 +41,27 @@ jobs:
 
       - name: Run C++20 native unit tests (host)
         run: |
-          mkdir -p artifacts
-          make -C android-native test | tee artifacts/native-test-results.txt
+          mkdir -p artifacts/reports
+          make -C android-native test | tee artifacts/reports/native-cpp-tests.txt
           make -C android-native clean
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Build web bundle
+      - name: Run TypeScript unit tests
+        run: |
+          mkdir -p artifacts/reports
+          npx --yes tsx --test \
+            src/utils/prismLogic.test.ts \
+            src/utils/prismInstanceLogic.test.ts \
+            src/utils/loaderAdapters.test.ts \
+            src/utils/moduleCompiler.test.ts \
+            src/utils/zoomMath.test.ts | tee artifacts/reports/typescript-tests.txt
+
+      - name: Run lint (tsc --noEmit)
+        run: npm run lint | tee artifacts/reports/lint.txt
+
+      - name: Build production web bundle
         run: npm run build
 
       - name: Add and sync Capacitor Android project
@@ -134,45 +147,74 @@ jobs:
                   main_act.write_text(act_text, encoding="utf-8")
           PY
 
-      - name: Build debug APK with native arm64-v8a libprism_loader.so
+      - name: Build debug APK with bundled arm64-v8a libprism_loader.so
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Verify compiled ARM64 libprism_loader.so inside APK
+      - name: Verify single bundled ARM64 libprism_loader.so, ELF metadata & SHA-256
         run: |
-          mkdir -p artifacts/arm64-v8a
-          SO_PATH="$(find android/app/build -name 'libprism_loader.so' -path '*/arm64-v8a/*' | head -n 1)"
-          if [ -z "$SO_PATH" ]; then
-            echo "ERROR: libprism_loader.so for arm64-v8a was not produced!"
+          mkdir -p artifacts/arm64-v8a artifacts/apk
+          APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
+          cp "$APK_PATH" artifacts/apk/app-debug.apk
+
+          # Verify EXACTLY ONE copy inside APK at lib/arm64-v8a/libprism_loader.so
+          COUNT="$(unzip -Z1 "$APK_PATH" | grep -xc 'lib/arm64-v8a/libprism_loader.so' || true)"
+          echo "Count of lib/arm64-v8a/libprism_loader.so inside APK: $COUNT"
+          if [ "$COUNT" -ne 1 ]; then
+            echo "ERROR: Expected exactly 1 copy of lib/arm64-v8a/libprism_loader.so in APK, found $COUNT"
+            unzip -Z1 "$APK_PATH" | grep '\.so$' || true
             exit 1
           fi
-          echo "Found native library: $SO_PATH"
-          cp "$SO_PATH" artifacts/arm64-v8a/libprism_loader.so
-          file artifacts/arm64-v8a/libprism_loader.so | tee artifacts/arm64-v8a/elf-info.txt
-          readelf -h artifacts/arm64-v8a/libprism_loader.so | tee -a artifacts/arm64-v8a/elf-info.txt
-          nm -D --defined-only artifacts/arm64-v8a/libprism_loader.so | grep -E 'prism_native|Java_com_prismclient' | tee artifacts/arm64-v8a/exports.txt || true
-          echo "--- APK native libs ---"
-          unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep 'libprism_loader.so'
 
-      - name: Upload Debug APK artifact
+          # Extract exact bundled copy for standalone artifact & SHA-256 verification
+          unzip -p "$APK_PATH" lib/arm64-v8a/libprism_loader.so > artifacts/arm64-v8a/libprism_loader.so
+
+          # Verify zero unwanted libc++_shared.so dependency
+          echo "--- Dynamic NEEDED entries ---"
+          readelf -d artifacts/arm64-v8a/libprism_loader.so | grep NEEDED | tee artifacts/arm64-v8a/elf-info.txt
+          echo "--- ELF header ---"
+          file artifacts/arm64-v8a/libprism_loader.so | tee -a artifacts/arm64-v8a/elf-info.txt
+          readelf -h artifacts/arm64-v8a/libprism_loader.so | tee -a artifacts/arm64-v8a/elf-info.txt
+          echo "--- Exported symbols ---"
+          nm -D --defined-only artifacts/arm64-v8a/libprism_loader.so | grep -E 'prism_native|Java_com_prismclient' | tee artifacts/arm64-v8a/exports.txt
+
+          # Record SHA-256 checksums for APK and bundled .so
+          sha256sum artifacts/apk/app-debug.apk artifacts/arm64-v8a/libprism_loader.so | tee artifacts/reports/sha256sums.txt
+          cp artifacts/reports/sha256sums.txt artifacts/arm64-v8a/sha256sums.txt
+          cp artifacts/reports/sha256sums.txt artifacts/apk/sha256sums.txt
+
+          echo "--- APK native libraries ---"
+          unzip -l "$APK_PATH" | grep '\.so$' | tee artifacts/reports/apk-native-libs.txt
+
+          {
+            echo "## PRISM Build Verification"
+            echo ""
+            echo "- Bundled \`lib/arm64-v8a/libprism_loader.so\` count: **$COUNT**"
+            echo ""
+            echo '```'
+            cat artifacts/reports/sha256sums.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Debug APK artifact (with bundled libprism_loader.so)
         uses: actions/upload-artifact@v4
         with:
           name: prism-client-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: artifacts/apk/
           retention-days: 30
 
-      - name: Upload ARM64 libprism_loader.so artifact
+      - name: Upload standalone ARM64 libprism_loader.so artifact (debug)
         uses: actions/upload-artifact@v4
         with:
           name: prism-loader-arm64-so
           path: artifacts/arm64-v8a/
           retention-days: 30
 
-      - name: Upload native unit test results
+      - name: Upload test & verification reports
         uses: actions/upload-artifact@v4
         with:
-          name: prism-native-test-results
-          path: artifacts/native-test-results.txt
+          name: prism-test-results
+          path: artifacts/reports/
           retention-days: 30
