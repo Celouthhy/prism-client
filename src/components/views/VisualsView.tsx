@@ -20,6 +20,11 @@ import {
   computeZoomFov,
   getVisualFilterCss,
 } from '../../utils/prismLogic';
+import {
+  computeProportionalSensitivity,
+  MAX_ZOOM_LEVEL,
+  MIN_ZOOM_LEVEL,
+} from '../../utils/zoomMath';
 import { CrosshairPreview } from '../CrosshairPreview';
 import { ToggleSwitch } from '../ToggleSwitch';
 
@@ -76,8 +81,12 @@ export function VisualsView({
   }, [zoom.holdMode]);
 
   const filterCss = getVisualFilterCss(visuals);
-  const scale = zoomActive && zoom.enabled ? Math.min(2.6, 1 + (zoom.zoomLevel - 1) * 0.42) : 1;
-  const activeFov = zoomActive && zoom.enabled ? computeZoomFov(75, zoom.zoomLevel) : 75;
+  const scale = zoomActive && zoom.enabled ? Math.min(12, Math.max(1.2, zoom.zoomLevel)) : 1;
+  const targetFov = computeZoomFov(75, zoom.zoomLevel);
+  const activeFov = zoomActive && zoom.enabled ? targetFov : 75;
+  const effectiveSensPct = Math.round(
+    computeProportionalSensitivity(1.0, 75, zoom.zoomLevel, zoom.sensitivityScale) * 1000
+  ) / 10;
 
   const setPreset = (id: VisualPresetId) => {
     onUpdateVisuals(applyVisualPreset(visuals, id));
@@ -127,6 +136,7 @@ export function VisualsView({
           style={{
             filter: filterCss,
             transform: `scale(${scale})`,
+            transformOrigin: '50% 50%',
             transition: `transform ${zoom.transitionMs}ms cubic-bezier(0.16, 1, 0.3, 1), filter 160ms ease`,
           }}
         />
@@ -376,9 +386,9 @@ export function VisualsView({
           <div className="space-y-5">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="font-display text-lg font-semibold text-white">Optical Zoom</h2>
+                <h2 className="font-display text-lg font-semibold text-white">WI Zoom Camera (2× – 50×)</h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Hold <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-[10px]">C</kbd> or press the preview zoom button above.
+                  Hold <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-[10px]">C</kbd> or press the preview trigger above.
                 </p>
               </div>
               <ToggleSwitch
@@ -388,21 +398,58 @@ export function VisualsView({
               />
             </div>
 
-            <div className="space-y-2">
+            <div className="grid grid-cols-3 gap-2.5 rounded-xl bg-white/[0.03] border border-white/[0.07] p-3 text-xs">
+              <div>
+                <div className="text-slate-400">Target FOV</div>
+                <div className="font-mono tabular-nums text-white font-semibold mt-0.5">
+                  75° → {targetFov}°
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-400">Zoom Sens</div>
+                <div className="font-mono tabular-nums text-[var(--prism-accent)] font-semibold mt-0.5">
+                  {effectiveSensPct}%
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-400">FOV Hook</div>
+                <div className="font-mono text-amber-300 font-semibold mt-0.5">
+                  Offline
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
               <div className="flex justify-between text-xs">
                 <label htmlFor="zoom-level" className="text-slate-200 font-medium">Magnification</label>
-                <span className="font-mono tabular-nums text-[var(--prism-accent)]">{zoom.zoomLevel.toFixed(1)}x</span>
+                <span className="font-mono tabular-nums text-[var(--prism-accent)]">{zoom.zoomLevel.toFixed(1)}×</span>
               </div>
               <input
                 id="zoom-level"
                 type="range"
                 className="prism-slider"
-                min={1.5}
-                max={6.0}
-                step={0.1}
+                min={MIN_ZOOM_LEVEL}
+                max={MAX_ZOOM_LEVEL}
+                step={0.5}
                 value={zoom.zoomLevel}
                 onChange={(e) => onUpdateZoom({ ...zoom, zoomLevel: Number(e.target.value) })}
               />
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                {[2, 4, 10, 25, 50].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => onUpdateZoom({ ...zoom, zoomLevel: preset })}
+                    className={`px-3 h-8 rounded-lg border text-xs font-mono tabular-nums cursor-pointer transition-colors ${
+                      Math.abs(zoom.zoomLevel - preset) < 0.25
+                        ? 'bg-[var(--prism-accent-soft)] border-[var(--prism-accent-border)] text-white'
+                        : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {preset}×
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -425,14 +472,14 @@ export function VisualsView({
             <div className="space-y-2">
               <div className="flex justify-between text-xs">
                 <label htmlFor="zoom-sens" className="text-slate-200 font-medium">Zoom Sensitivity Scale</label>
-                <span className="font-mono tabular-nums text-[var(--prism-accent)]">{zoom.sensitivityScale.toFixed(2)}x</span>
+                <span className="font-mono tabular-nums text-[var(--prism-accent)]">{zoom.sensitivityScale.toFixed(2)}×</span>
               </div>
               <input
                 id="zoom-sens"
                 type="range"
                 className="prism-slider"
-                min={0.2}
-                max={1.0}
+                min={0.1}
+                max={1.5}
                 step={0.05}
                 value={zoom.sensitivityScale}
                 onChange={(e) => onUpdateZoom({ ...zoom, sensitivityScale: Number(e.target.value) })}
@@ -442,7 +489,7 @@ export function VisualsView({
 
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-white">Show Mobile Zoom Button</span>
+              <span className="text-sm font-medium text-white">Floating Android Zoom Trigger</span>
               <ToggleSwitch
                 checked={zoom.showMobileButton}
                 onChange={(next) => onUpdateZoom({ ...zoom, showMobileButton: next })}
@@ -494,10 +541,12 @@ export function VisualsView({
               </div>
             </div>
 
-            <p className="text-xs text-slate-400 leading-relaxed pt-1">
-              Note: On Android Bedrock, true hold-to-zoom without holding a spyglass depends on
-              compatible add-on camera APIs in supported worlds.
-            </p>
+            <div className="rounded-xl bg-amber-500/8 border border-amber-400/20 p-3.5 text-xs text-amber-100/90 leading-relaxed space-y-1">
+              <div className="font-semibold text-amber-200">Camera FOV Integration Status</div>
+              <p>
+                PRISM separates the overlay Zoom button (<span className="font-mono">prism_zoom_ipc</span>) from camera rendering and never fakes zoom with screen magnification. True in-game FOV narrowing on servers without a Behavior Pack requires a native ARM64 camera adapter (<span className="font-mono">libprism_loader.so</span>), which is not bundled in this build.
+              </p>
+            </div>
           </div>
         </div>
       )}

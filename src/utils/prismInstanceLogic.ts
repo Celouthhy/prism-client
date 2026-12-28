@@ -20,6 +20,10 @@ export interface EnvironmentProbeResult {
   isSplitApk?: boolean;
   splitCount?: number;
   nativeLoaderPresent?: boolean;
+  nativeLoaderLoaded?: boolean;
+  nativeLoaderAbi?: string | null;
+  nativeCameraStatus?: string;
+  nativeRuntimeCompatibility?: string;
   prismDataRoot?: string | null;
   userProfileCount: number;
   hasCrossProfileTarget: boolean;

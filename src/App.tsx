@@ -369,11 +369,13 @@ export default function App() {
 
           {activeSection === 'modules' && (
             <ModulesView
+              profile={activeProfile}
               modules={activeProfile.modules}
               targetBedrockVersion={workspace.settings.targetBedrockVersion}
               onToggle={handleToggleModule}
               onConfigure={(m: ClientModule) => setConfigModuleId(m.id)}
               onBulkSet={handleBulkSetModules}
+              onNotify={notify}
             />
           )}
 

@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK & Native ARM64 Loader
 
 on:
   push:
@@ -24,15 +24,26 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Configure preinstalled Android SDK
+      - name: Configure preinstalled Android SDK, NDK, and CMake
         run: |
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
           echo "Using Android SDK at: $SDK_DIR"
-          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses > /dev/null || true
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null || true
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" "cmake;3.22.1" "ndk;27.2.12479018"
           fi
+          if [ -d "$SDK_DIR/ndk/27.2.12479018" ]; then
+            echo "ANDROID_NDK_HOME=$SDK_DIR/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          fi
+
+      - name: Run C++20 native unit tests (host)
+        run: |
+          mkdir -p artifacts
+          make -C android-native test | tee artifacts/native-test-results.txt
+          make -C android-native clean
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
@@ -48,17 +59,39 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Register PrismInstance native plugin & AndroidManifest queries
+      - name: Register PrismInstance plugin, C++20 native loader, and Gradle CMake config
         run: |
-          PLUGIN_DST="android/app/src/main/java/com/prismclient/bedrock/PrismInstancePlugin.java"
-          mkdir -p "$(dirname "$PLUGIN_DST")"
-          cp android-plugin/PrismInstancePlugin.java "$PLUGIN_DST"
+          JAVA_DIR="android/app/src/main/java/com/prismclient/bedrock"
+          CPP_DIR="android/app/src/main/cpp"
+          mkdir -p "$JAVA_DIR" "$CPP_DIR/include" "$CPP_DIR/src"
+
+          cp android-plugin/PrismInstancePlugin.java "$JAVA_DIR/PrismInstancePlugin.java"
+          cp android-plugin/PrismOverlayService.java "$JAVA_DIR/PrismOverlayService.java"
+          cp android-plugin/PrismNativeLoader.java "$JAVA_DIR/PrismNativeLoader.java"
+
+          cp android-native/CMakeLists.txt "$CPP_DIR/CMakeLists.txt"
+          cp -r android-native/include/* "$CPP_DIR/include/"
+          cp -r android-native/src/* "$CPP_DIR/src/"
+
           python3 - <<'PY'
           from pathlib import Path
+
+          # 1. Inject CMake/NDK arm64-v8a build config into android/app/build.gradle
+          gradle_file = Path("android/app/build.gradle")
+          gradle_text = gradle_file.read_text(encoding="utf-8")
+          if "src/main/cpp/CMakeLists.txt" not in gradle_text:
+              snippet = Path("android-native/gradle/prism-native.gradle").read_text(encoding="utf-8")
+              gradle_text = gradle_text.rstrip() + "\n\n" + snippet + "\n"
+              gradle_file.write_text(gradle_text, encoding="utf-8")
+
+          # 2. Ensure AndroidManifest has overlay permissions, queries, and foreground service
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text(encoding="utf-8")
           if "com.mojang.minecraftpe" not in text and "<application" in text:
               queries = (
+                  "    <uses-permission android:name=\"android.permission.SYSTEM_ALERT_WINDOW\" />\n"
+                  "    <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE\" />\n"
+                  "    <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_SPECIAL_USE\" />\n"
                   "    <queries>\n"
                   '        <package android:name="com.mojang.minecraftpe" />\n'
                   "        <intent>\n"
@@ -67,8 +100,23 @@ jobs:
                   "        </intent>\n"
                   "    </queries>\n\n    <application"
               )
-              manifest.write_text(text.replace("<application", queries, 1), encoding="utf-8")
+              text = text.replace("<application", queries, 1)
+          if "PrismOverlayService" not in text and "</application>" in text:
+              service = (
+                  '        <service\n'
+                  '            android:name=".PrismOverlayService"\n'
+                  '            android:exported="false"\n'
+                  '            android:foregroundServiceType="specialUse">\n'
+                  '            <property\n'
+                  '                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"\n'
+                  '                android:value="User-enabled customizable HUD and crosshair overlay" />\n'
+                  '        </service>\n'
+                  "    </application>"
+              )
+              text = text.replace("</application>", service, 1)
+          manifest.write_text(text, encoding="utf-8")
 
+          # 3. Register PrismInstancePlugin in MainActivity
           main_act = Path("android/app/src/main/java/com/prismclient/bedrock/MainActivity.java")
           if main_act.exists():
               act_text = main_act.read_text(encoding="utf-8")
@@ -86,15 +134,45 @@ jobs:
                   main_act.write_text(act_text, encoding="utf-8")
           PY
 
-      - name: Build debug APK with Gradle
+      - name: Build debug APK with native arm64-v8a libprism_loader.so
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Upload APK artifact
+      - name: Verify compiled ARM64 libprism_loader.so inside APK
+        run: |
+          mkdir -p artifacts/arm64-v8a
+          SO_PATH="$(find android/app/build -name 'libprism_loader.so' -path '*/arm64-v8a/*' | head -n 1)"
+          if [ -z "$SO_PATH" ]; then
+            echo "ERROR: libprism_loader.so for arm64-v8a was not produced!"
+            exit 1
+          fi
+          echo "Found native library: $SO_PATH"
+          cp "$SO_PATH" artifacts/arm64-v8a/libprism_loader.so
+          file artifacts/arm64-v8a/libprism_loader.so | tee artifacts/arm64-v8a/elf-info.txt
+          readelf -h artifacts/arm64-v8a/libprism_loader.so | tee -a artifacts/arm64-v8a/elf-info.txt
+          nm -D --defined-only artifacts/arm64-v8a/libprism_loader.so | grep -E 'prism_native|Java_com_prismclient' | tee artifacts/arm64-v8a/exports.txt || true
+          echo "--- APK native libs ---"
+          unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep 'libprism_loader.so'
+
+      - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: prism-client-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Upload ARM64 libprism_loader.so artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: prism-loader-arm64-so
+          path: artifacts/arm64-v8a/
+          retention-days: 30
+
+      - name: Upload native unit test results
+        uses: actions/upload-artifact@v4
+        with:
+          name: prism-native-test-results
+          path: artifacts/native-test-results.txt
           retention-days: 30

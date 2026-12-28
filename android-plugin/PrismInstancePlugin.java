@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
 import android.graphics.drawable.Icon;
+import android.net.Uri;
 import android.os.Build;
 import android.os.UserHandle;
 import android.os.UserManager;
@@ -122,12 +123,38 @@ public class PrismInstancePlugin extends Plugin {
             }
         }
 
-        // Check honestly whether a compiled native ARM64 host loader library is bundled
+        // Check honestly whether a compiled native ARM64 host loader library is bundled & loadable
         String ownNativeDir = ctx.getApplicationInfo().nativeLibraryDir;
-        boolean nativeLoaderPresent = false;
+        boolean nativeLoaderFileExists = false;
         if (ownNativeDir != null) {
             File loaderFile = new File(ownNativeDir, NATIVE_LOADER_LIB);
-            nativeLoaderPresent = loaderFile.exists();
+            nativeLoaderFileExists = loaderFile.exists();
+        }
+        boolean nativeLoaderLoaded = PrismNativeLoader.isLibraryLoaded();
+        boolean nativeLoaderPresent = nativeLoaderFileExists || nativeLoaderLoaded;
+        String nativeLoaderAbi = nativeLoaderLoaded ? PrismNativeLoader.safeGetAbi() : null;
+        String nativeCameraStatus = "NO_FOV_HOOK";
+        String nativeRuntimeCompat = "NO_VERIFIED_BACKEND";
+        if (nativeLoaderLoaded) {
+            try {
+                String primaryAbi = (Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0)
+                    ? Build.SUPPORTED_ABIS[0]
+                    : "";
+                String statusRaw = PrismNativeLoader.safeSetRuntimeContext(
+                    MINECRAFT_PACKAGE,
+                    primaryAbi,
+                    versionName != null ? versionName : "",
+                    versionCode,
+                    false, // Never claim single-profile storage is verified Minecraft isolation
+                    false
+                );
+                org.json.JSONObject statusObj = new org.json.JSONObject(statusRaw);
+                nativeCameraStatus = statusObj.optString("cameraStatus", "NO_FOV_HOOK");
+                nativeRuntimeCompat = statusObj.optString("runtimeCompatibility", "NO_VERIFIED_BACKEND");
+            } catch (Exception ignored) {
+                nativeCameraStatus = "NO_FOV_HOOK";
+                nativeRuntimeCompat = "UNKNOWN";
+            }
         }
 
         // Independent PRISM app-data directory inside our own sandbox
@@ -137,12 +164,12 @@ public class PrismInstancePlugin extends Plugin {
         }
 
         String isolationKind = "official_only";
-        if (nativeLoaderPresent) {
-            isolationKind = "native_loader_ready";
-        } else if (hasCrossProfileTarget) {
+        if (hasCrossProfileTarget) {
             isolationKind = "work_profile_launchable";
         } else if (profileCount > 1) {
             isolationKind = "secondary_profile_detected";
+        } else if (nativeLoaderPresent && "VERIFIED".equals(nativeRuntimeCompat)) {
+            isolationKind = "native_loader_ready";
         }
 
         JSArray abis = new JSArray();
@@ -165,6 +192,10 @@ public class PrismInstancePlugin extends Plugin {
         ret.put("splitCount", splitCount);
         ret.put("baseSourceDetected", sourceDir != null);
         ret.put("nativeLoaderPresent", nativeLoaderPresent);
+        ret.put("nativeLoaderLoaded", nativeLoaderLoaded);
+        ret.put("nativeLoaderAbi", nativeLoaderAbi);
+        ret.put("nativeCameraStatus", nativeCameraStatus);
+        ret.put("nativeRuntimeCompatibility", nativeRuntimeCompat);
         ret.put("prismDataRoot", prismBase.getAbsolutePath());
         ret.put("userProfileCount", profileCount);
         ret.put("hasCrossProfileTarget", hasCrossProfileTarget);
@@ -295,5 +326,107 @@ public class PrismInstancePlugin extends Plugin {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         ctx.startActivity(intent);
         call.resolve();
+    }
+
+    @PluginMethod
+    public void getOverlayStatus(PluginCall call) {
+        Context ctx = getContext();
+        boolean permitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(ctx);
+        JSObject ret = new JSObject();
+        ret.put("permitted", permitted);
+        ret.put("active", PrismOverlayService.isRunning);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestOverlayPermission(PluginCall call) {
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(ctx)) {
+            Intent intent = new Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:" + ctx.getPackageName())
+            );
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+            JSObject ret = new JSObject();
+            ret.put("openedSettings", true);
+            ret.put("permitted", false);
+            call.resolve(ret);
+            return;
+        }
+        JSObject ret = new JSObject();
+        ret.put("openedSettings", false);
+        ret.put("permitted", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void startOverlay(PluginCall call) {
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(ctx)) {
+            call.reject("Grant Display over other apps permission first.");
+            return;
+        }
+        Intent intent = new Intent(ctx, PrismOverlayService.class);
+        intent.putExtra("showCrosshair", call.getBoolean("showCrosshair", true));
+        intent.putExtra("showFps", call.getBoolean("showFps", true));
+        intent.putExtra("showZoomButton", call.getBoolean("showZoomButton", true));
+        intent.putExtra("zoomLevel", call.getFloat("zoomLevel", 4.0f));
+        intent.putExtra("zoomTransitionMs", call.getInt("zoomTransitionMs", 180));
+        intent.putExtra("zoomSensitivityScale", call.getFloat("zoomSensitivityScale", 0.8f));
+        intent.putExtra("zoomMode", call.getString("zoomMode", "hold"));
+        intent.putExtra("crosshairStyle", call.getString("crosshairStyle", "prism"));
+        intent.putExtra("crosshairColor", call.getString("crosshairColor", "#00d4ff"));
+        intent.putExtra("crosshairSize", call.getInt("crosshairSize", 16));
+        intent.putExtra("crosshairGap", call.getInt("crosshairGap", 3));
+        intent.putExtra("crosshairThickness", call.getInt("crosshairThickness", 2));
+        intent.putExtra("crosshairOpacity", call.getInt("crosshairOpacity", 92));
+        intent.putExtra("centerDot", call.getBoolean("centerDot", true));
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ctx.startForegroundService(intent);
+        } else {
+            ctx.startService(intent);
+        }
+        JSObject ret = new JSObject();
+        ret.put("active", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void stopOverlay(PluginCall call) {
+        Context ctx = getContext();
+        ctx.stopService(new Intent(ctx, PrismOverlayService.class));
+        JSObject ret = new JSObject();
+        ret.put("active", false);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getNativeZoomStatus(PluginCall call) {
+        try {
+            String raw = PrismNativeLoader.safeGetStatusJson();
+            org.json.JSONObject obj = new org.json.JSONObject(raw);
+            JSObject ret = JSObject.fromJSONObject(obj);
+            ret.put("libraryLoaded", PrismNativeLoader.isLibraryLoaded());
+            ret.put("abi", PrismNativeLoader.safeGetAbi());
+            call.resolve(ret);
+        } catch (Exception ex) {
+            call.reject("Could not read native zoom status: " + ex.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void sendZoomCommand(PluginCall call) {
+        String command = call.getString("command", "ZOOM_GET_STATUS");
+        Double zoomLevel = call.hasOption("zoomLevel") ? call.getDouble("zoomLevel") : null;
+        String mode = call.getString("mode", null);
+        try {
+            String raw = PrismNativeLoader.sendCommand(command, zoomLevel, mode);
+            org.json.JSONObject obj = new org.json.JSONObject(raw);
+            call.resolve(JSObject.fromJSONObject(obj));
+        } catch (Exception ex) {
+            call.reject("Native zoom command failed: " + ex.getMessage());
+        }
     }
 }

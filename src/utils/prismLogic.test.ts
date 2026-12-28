@@ -103,9 +103,10 @@ test('visual presets and CSS filter generation clamp bounds correctly', () => {
 });
 
 test('zoom math clamps level and computes proportional FOV', () => {
-  assert.equal(clampZoomLevel(0.2), 1.5);
-  assert.equal(clampZoomLevel(10), 6.0);
-  assert.equal(computeZoomFov(75, 3), 25);
+  assert.equal(clampZoomLevel(0.2), 2.0);
+  assert.equal(clampZoomLevel(80), 50.0);
+  const f3 = computeZoomFov(75, 3);
+  assert.ok(f3 > 28 && f3 < 30.5, `expected ~29.2° projective FOV at 3x, got ${f3}`);
 });
 
 test('formatBytes renders B, KB, and MB cleanly', () => {

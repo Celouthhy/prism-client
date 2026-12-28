@@ -7,6 +7,56 @@ interface CapacitorPrismPlugin {
   launchOfficialMinecraft: () => Promise<{ launched: boolean; mode: string }>;
   launchInWorkProfile: () => Promise<{ launched: boolean; mode: string }>;
   openIsolationSettings: () => Promise<void>;
+  getOverlayStatus: () => Promise<{ permitted: boolean; active: boolean }>;
+  requestOverlayPermission: () => Promise<{ openedSettings: boolean; permitted: boolean }>;
+  startOverlay: (opts: OverlayLaunchPayload) => Promise<{ active: boolean }>;
+  stopOverlay: () => Promise<{ active: boolean }>;
+  getNativeZoomStatus: () => Promise<NativeZoomStatus>;
+  sendZoomCommand: (opts: {
+    command: 'ZOOM_ENABLE' | 'ZOOM_DISABLE' | 'ZOOM_SET_LEVEL' | 'ZOOM_SET_MODE' | 'ZOOM_GET_STATUS';
+    zoomLevel?: number;
+    mode?: 'hold' | 'toggle';
+  }) => Promise<NativeZoomStatus>;
+}
+
+export interface NativeZoomStatus {
+  protocol?: string;
+  ok: boolean;
+  libraryLoaded?: boolean;
+  abi?: string | null;
+  command: string;
+  cameraStatus: string;
+  runtimeCompatibility: string;
+  instanceVerified?: boolean;
+  backendId?: string;
+  zoomRequested?: boolean;
+  zoomActive?: boolean;
+  zoomLevel?: number;
+  baseFov?: number;
+  targetFov?: number;
+  currentFov?: number;
+  sensitivityMultiplier?: number;
+  sensitivityApplied?: boolean;
+  zoomMode?: 'hold' | 'toggle';
+  errorCode?: string;
+  message?: string;
+}
+
+export interface OverlayLaunchPayload {
+  showCrosshair: boolean;
+  showFps: boolean;
+  showZoomButton?: boolean;
+  zoomLevel?: number;
+  zoomTransitionMs?: number;
+  zoomSensitivityScale?: number;
+  zoomMode?: 'hold' | 'toggle';
+  crosshairStyle: string;
+  crosshairColor: string;
+  crosshairSize: number;
+  crosshairGap: number;
+  crosshairThickness: number;
+  crosshairOpacity: number;
+  centerDot: boolean;
 }
 
 function getNativePlugin(): CapacitorPrismPlugin | null {
@@ -165,5 +215,125 @@ export async function openAndroidIsolationSettings(): Promise<{ ok: boolean; mes
     return { ok: true, message: 'Opened Android Settings.' };
   } catch {
     return { ok: false, message: 'Could not open Android Settings.' };
+  }
+}
+
+export async function getAndroidOverlayStatus(): Promise<{
+  nativeSupported: boolean;
+  permitted: boolean;
+  active: boolean;
+}> {
+  const native = getNativePlugin();
+  if (!native) return { nativeSupported: false, permitted: false, active: false };
+  try {
+    const res = await native.getOverlayStatus();
+    return { nativeSupported: true, permitted: res.permitted, active: res.active };
+  } catch {
+    return { nativeSupported: true, permitted: false, active: false };
+  }
+}
+
+export async function startAndroidOverlay(
+  payload: OverlayLaunchPayload
+): Promise<{ ok: boolean; needsPermission?: boolean; message: string }> {
+  const native = getNativePlugin();
+  if (!native) {
+    return {
+      ok: false,
+      message: 'Live floating overlay over Minecraft runs inside the PRISM Android APK (SYSTEM_ALERT_WINDOW). Use the Test Bench below to preview your modules live right now.',
+    };
+  }
+  try {
+    const status = await native.getOverlayStatus();
+    if (!status.permitted) {
+      await native.requestOverlayPermission();
+      return {
+        ok: false,
+        needsPermission: true,
+        message: 'Opened Android "Display over other apps" setting. Enable PRISM CLIENT, then tap Start Overlay again.',
+      };
+    }
+    await native.startOverlay(payload);
+    return { ok: true, message: 'PRISM floating overlay started. Open Minecraft Bedrock now.' };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Could not start floating overlay.',
+    };
+  }
+}
+
+export async function stopAndroidOverlay(): Promise<{ ok: boolean; message: string }> {
+  const native = getNativePlugin();
+  if (!native) return { ok: true, message: 'Overlay stopped.' };
+  try {
+    await native.stopOverlay();
+    return { ok: true, message: 'Stopped PRISM floating overlay.' };
+  } catch {
+    return { ok: false, message: 'Could not stop overlay.' };
+  }
+}
+
+export async function getNativeZoomStatus(): Promise<NativeZoomStatus> {
+  const native = getNativePlugin();
+  if (!native) {
+    return {
+      ok: false,
+      libraryLoaded: false,
+      abi: null,
+      command: 'ZOOM_GET_STATUS',
+      cameraStatus: 'NO_FOV_HOOK',
+      runtimeCompatibility: 'NO_VERIFIED_BACKEND',
+      instanceVerified: false,
+      backendId: 'none',
+      zoomRequested: false,
+      zoomActive: false,
+      errorCode: 'WEB_COMPANION',
+      message: 'libprism_loader.so runs inside the Android ARM64 APK only.',
+    };
+  }
+  try {
+    return await native.getNativeZoomStatus();
+  } catch (err) {
+    return {
+      ok: false,
+      libraryLoaded: false,
+      command: 'ZOOM_GET_STATUS',
+      cameraStatus: 'NO_FOV_HOOK',
+      runtimeCompatibility: 'UNKNOWN',
+      errorCode: 'JNI_BRIDGE_ERROR',
+      message: err instanceof Error ? err.message : 'Could not query native loader.',
+    };
+  }
+}
+
+export async function sendNativeZoomCommand(opts: {
+  command: 'ZOOM_ENABLE' | 'ZOOM_DISABLE' | 'ZOOM_SET_LEVEL' | 'ZOOM_SET_MODE' | 'ZOOM_GET_STATUS';
+  zoomLevel?: number;
+  mode?: 'hold' | 'toggle';
+}): Promise<NativeZoomStatus> {
+  const native = getNativePlugin();
+  if (!native) {
+    return {
+      ok: false,
+      libraryLoaded: false,
+      command: opts.command,
+      cameraStatus: 'NO_FOV_HOOK',
+      runtimeCompatibility: 'NO_VERIFIED_BACKEND',
+      errorCode: 'NO_FOV_HOOK',
+      message: 'Native libprism_loader.so is only active inside the Android ARM64 APK.',
+    };
+  }
+  try {
+    return await native.sendZoomCommand(opts);
+  } catch (err) {
+    return {
+      ok: false,
+      command: opts.command,
+      cameraStatus: 'NO_FOV_HOOK',
+      runtimeCompatibility: 'UNKNOWN',
+      errorCode: 'JNI_COMMAND_ERROR',
+      message: err instanceof Error ? err.message : 'Native zoom command failed.',
+    };
   }
 }

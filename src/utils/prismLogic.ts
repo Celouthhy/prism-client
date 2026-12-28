@@ -6,6 +6,8 @@ import type {
   VisualPresetId,
 } from '../types/prism';
 
+import { clampWiZoomLevel, computeProjectiveZoomFov } from './zoomMath';
+
 export function generateUuid(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
     return globalThis.crypto.randomUUID();
@@ -130,13 +132,11 @@ export function getVisualFilterCss(visuals: VisualConfig): string {
 }
 
 export function clampZoomLevel(value: number): number {
-  if (!Number.isFinite(value)) return 2.5;
-  return Math.round(Math.max(1.5, Math.min(6.0, value)) * 10) / 10;
+  return clampWiZoomLevel(value);
 }
 
 export function computeZoomFov(baseFov: number, zoomLevel: number): number {
-  const clamped = clampZoomLevel(zoomLevel);
-  return Math.round((baseFov / clamped) * 10) / 10;
+  return computeProjectiveZoomFov(baseFov, zoomLevel);
 }
 
 export function formatBytes(bytes: number): string {

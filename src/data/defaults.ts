@@ -114,13 +114,13 @@ export function createDefaultModules(): ClientModule[] {
       enabled: true,
       compatibility: 'experimental',
       compatibilityNote:
-        'Packaged via camera FOV / spyglass resource override. Full keybind hold-zoom requires supported add-on scripting in private worlds.',
+        'Uses WI Zoom-style projective FOV math (2x–50x) and sends control packets over local IPC (prism_zoom_ipc). Real camera FOV narrowing on servers without a Behavior Pack requires a compatible native ARM64 camera adapter (libprism_loader.so) — the Android overlay never simulates zoom with screen magnification.',
       minBedrockVersion: '1.20.80',
-      mechanism: 'Camera preset & spyglass UI resource override',
+      mechanism: 'Camera FOV adapter (prism_zoom_ipc) + separate overlay trigger',
       settings: [
-        { key: 'zoomLevel', label: 'Zoom Level', type: 'slider', value: 3.0, min: 1.5, max: 6.0, step: 0.1, unit: 'x' },
+        { key: 'zoomLevel', label: 'Zoom Level', type: 'slider', value: 4.0, min: 2.0, max: 50.0, step: 0.5, unit: 'x' },
         { key: 'transitionMs', label: 'Transition Speed', type: 'slider', value: 180, min: 80, max: 450, step: 10, unit: 'ms' },
-        { key: 'sensitivityScale', label: 'Sensitivity Scale', type: 'slider', value: 0.5, min: 0.2, max: 1.0, step: 0.05, unit: 'x' },
+        { key: 'sensitivityScale', label: 'Sensitivity Scale', type: 'slider', value: 0.8, min: 0.1, max: 1.5, step: 0.05, unit: 'x' },
         { key: 'mobileButton', label: 'Mobile Zoom Button', type: 'toggle', value: true },
       ],
     },

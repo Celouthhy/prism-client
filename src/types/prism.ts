@@ -71,9 +71,9 @@ export interface VisualConfig {
 
 export interface ZoomConfig {
   enabled: boolean;
-  zoomLevel: number; // 1.5..6.0
+  zoomLevel: number; // 2.0..50.0
   transitionMs: number; // 80..450
-  sensitivityScale: number; // 0.2..1.0
+  sensitivityScale: number; // 0.1..1.5
   holdMode: 'hold' | 'toggle';
   showMobileButton: boolean;
   buttonCorner: 'bottom-right' | 'bottom-left' | 'top-right';
