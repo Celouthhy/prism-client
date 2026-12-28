@@ -1,0 +1,6 @@
+{
+  "name": "PRISM CLIENT",
+  "description": "A modular Minecraft Bedrock mobile client companion featuring live visuals preview, HUD layout editor, real .mcpack/.mcaddon builder and inspector, profiles, and world-safe launching.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
