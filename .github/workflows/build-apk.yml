@@ -17,7 +17,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -29,14 +28,14 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
 
       - name: Build web bundle
         run: npm run build
 
       - name: Add and sync Capacitor Android project
         run: |
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           if [ ! -d "android" ]; then
             npx cap add android
           fi
@@ -44,16 +43,28 @@ jobs:
 
       - name: Allow Minecraft Bedrock URI queries in AndroidManifest.xml
         run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q "com.mojang.minecraftpe" "$MANIFEST"; then
-            sed -i 's|<application|<queries>\n        <package android:name="com.mojang.minecraftpe" />\n        <intent>\n            <action android:name="android.intent.action.VIEW" />\n            <data android:scheme="minecraft" />\n        </intent>\n    </queries>\n    <application|' "$MANIFEST"
-          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text(encoding="utf-8")
+          if "com.mojang.minecraftpe" not in text and "<application" in text:
+              queries = (
+                  "    <queries>\n"
+                  '        <package android:name="com.mojang.minecraftpe" />\n'
+                  "        <intent>\n"
+                  '            <action android:name="android.intent.action.VIEW" />\n'
+                  '            <data android:scheme="minecraft" />\n'
+                  "        </intent>\n"
+                  "    </queries>\n\n    <application"
+              )
+              manifest.write_text(text.replace("<application", queries, 1), encoding="utf-8")
+          PY
 
       - name: Build debug APK with Gradle
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
