@@ -48,8 +48,11 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Allow Minecraft Bedrock URI queries in AndroidManifest.xml
+      - name: Register PrismInstance native plugin & AndroidManifest queries
         run: |
+          PLUGIN_DST="android/app/src/main/java/com/prismclient/bedrock/PrismInstancePlugin.java"
+          mkdir -p "$(dirname "$PLUGIN_DST")"
+          cp android-plugin/PrismInstancePlugin.java "$PLUGIN_DST"
           python3 - <<'PY'
           from pathlib import Path
           manifest = Path("android/app/src/main/AndroidManifest.xml")
@@ -65,6 +68,22 @@ jobs:
                   "    </queries>\n\n    <application"
               )
               manifest.write_text(text.replace("<application", queries, 1), encoding="utf-8")
+
+          main_act = Path("android/app/src/main/java/com/prismclient/bedrock/MainActivity.java")
+          if main_act.exists():
+              act_text = main_act.read_text(encoding="utf-8")
+              if "PrismInstancePlugin.class" not in act_text:
+                  act_text = act_text.replace(
+                      "public class MainActivity extends BridgeActivity {}",
+                      "public class MainActivity extends BridgeActivity {\n"
+                      "    @Override\n"
+                      "    public void onCreate(android.os.Bundle savedInstanceState) {\n"
+                      "        registerPlugin(PrismInstancePlugin.class);\n"
+                      "        super.onCreate(savedInstanceState);\n"
+                      "    }\n"
+                      "}"
+                  )
+                  main_act.write_text(act_text, encoding="utf-8")
           PY
 
       - name: Build debug APK with Gradle

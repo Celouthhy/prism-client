@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   Blocks,
   Gauge,
+  HardDrive,
   Home,
   Layers,
   LayoutGrid,
@@ -26,6 +27,7 @@ interface SidebarNavProps {
 
 const NAV_ITEMS: { id: NavSection; label: string; shortLabel: string; icon: typeof Home }[] = [
   { id: 'home', label: 'Home', shortLabel: 'Home', icon: Home },
+  { id: 'instance', label: 'PRISM Instance', shortLabel: 'Instance', icon: HardDrive },
   { id: 'modules', label: 'Modules', shortLabel: 'Modules', icon: Blocks },
   { id: 'visuals', label: 'Visuals', shortLabel: 'Visuals', icon: Sparkles },
   { id: 'performance', label: 'Performance', shortLabel: 'Perf', icon: Gauge },
@@ -44,9 +46,8 @@ export function SidebarNav({
 }: SidebarNavProps) {
   const [moreOpen, setMoreOpen] = useState(false);
 
-  const primaryMobile = NAV_ITEMS.slice(0, 3); // Home, Modules, Visuals
-  const hudMobile = NAV_ITEMS[4]; // HUD
-  const overflowItems = [NAV_ITEMS[3], NAV_ITEMS[5], NAV_ITEMS[6], NAV_ITEMS[7]]; // Perf, Packs, Profiles, Settings
+  const primaryMobile = NAV_ITEMS.slice(0, 4); // Home, Instance, Modules, Visuals
+  const overflowItems = NAV_ITEMS.slice(4); // Performance, HUD, Packs, Profiles, Settings
   const isOverflowActive = overflowItems.some((item) => item.id === activeSection);
 
   const handleSelect = (section: NavSection) => {
@@ -114,7 +115,7 @@ export function SidebarNav({
             className="w-full h-11 rounded-xl prism-gradient-btn font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-[0.98] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             <Play className="w-4 h-4 fill-current shrink-0" />
-            <span>Launch Minecraft</span>
+            <span>Launch PRISM</span>
           </button>
         </div>
       </aside>
@@ -125,7 +126,7 @@ export function SidebarNav({
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/[0.1] bg-[#0B0E16]/95 backdrop-blur-xl pb-safe"
       >
         <div className="grid grid-cols-5 h-15 items-center px-1">
-          {[...primaryMobile, hudMobile].map((item) => {
+          {primaryMobile.map((item) => {
             const Icon = item.icon;
             const active = activeSection === item.id;
             return (

@@ -42,6 +42,7 @@ import { SidebarNav } from './components/SidebarNav';
 import { ToastBanner, ToastMessage } from './components/ToastBanner';
 import { HomeView } from './components/views/HomeView';
 import { HudEditorView } from './components/views/HudEditorView';
+import { InstanceView } from './components/views/InstanceView';
 import { ModulesView } from './components/views/ModulesView';
 import { PerformanceView } from './components/views/PerformanceView';
 import { ProfilesView } from './components/views/ProfilesView';
@@ -310,7 +311,7 @@ export default function App() {
       <SidebarNav
         activeSection={activeSection}
         onSelect={setActiveSection}
-        onOpenLaunch={() => setLaunchOpen(true)}
+        onOpenLaunch={() => setActiveSection('instance')}
         activeProfileName={activeProfile.name}
         enabledModuleCount={enabledModuleCount}
       />
@@ -325,7 +326,7 @@ export default function App() {
         </div>
         <button
           type="button"
-          onClick={() => setLaunchOpen(true)}
+          onClick={() => setActiveSection('instance')}
           className="h-9 px-3.5 rounded-lg prism-gradient-btn text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
         >
           <Play className="w-3.5 h-3.5 fill-current" />
@@ -344,10 +345,25 @@ export default function App() {
               diagnostics={diagnostics}
               lastLaunchTimestamp={workspace.lastLaunchTimestamp}
               onNavigate={setActiveSection}
-              onOpenLaunch={() => setLaunchOpen(true)}
+              onOpenLaunch={() => setActiveSection('instance')}
               onToggleModule={handleToggleModule}
               onConfigureModule={(m) => setConfigModuleId(m.id)}
               onExportVisualPack={() => void handleExportVisualPack()}
+            />
+          )}
+
+          {activeSection === 'instance' && (
+            <InstanceView
+              profile={activeProfile}
+              packs={workspace.packs}
+              targetBedrockVersion={workspace.settings.targetBedrockVersion}
+              onRecordLaunch={() =>
+                setWorkspace((prev) => ({
+                  ...prev,
+                  lastLaunchTimestamp: new Date().toISOString(),
+                }))
+              }
+              onNotify={notify}
             />
           )}
 
