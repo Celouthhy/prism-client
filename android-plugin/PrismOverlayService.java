@@ -38,8 +38,9 @@ import java.util.List;
 
 /**
  * Real Android SYSTEM_ALERT_WINDOW floating overlay service for PRISM CLIENT.
- * Displays a custom centered crosshair, draggable PRISM quick button, live FPS
- * readout via Choreographer, tap CPS counter, and session timer over Minecraft.
+ * Displays a custom centered crosshair (alpha 0.8 for Android 12+ touch pass-through),
+ * draggable PRISM quick button, Choreographer overlay refresh readout, widget tap/s
+ * counter, and session timer over other apps.
  * Never reads game memory or modifies com.mojang.minecraftpe.
  */
 public class PrismOverlayService extends Service {
@@ -62,12 +63,14 @@ public class PrismOverlayService extends Service {
     private TextView zoomModeText;
     private TextView zoomCompatText;
     private TextView zoomStatusText;
+    private TextView zoomDisabledReasonText;
     private TextView fpsText;
     private TextView cpsText;
     private TextView timerText;
     private boolean showCrosshair = true;
     private boolean showFps = true;
     private boolean showZoomButton = true;
+    private boolean zoomHookAvailable = false;
     private boolean zoomActive = false;
     private boolean expanded = false;
 
@@ -103,7 +106,7 @@ public class PrismOverlayService extends Service {
             }
             pruneTaps();
             if (cpsText != null) {
-                cpsText.setText("CPS " + tapTimes.size());
+                cpsText.setText("Widget taps/s: " + tapTimes.size());
             }
             handler.postDelayed(this, 500);
         }
@@ -272,6 +275,8 @@ public class PrismOverlayService extends Service {
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         );
+        // Android 12+ blocks touches beneath untrusted overlays above 0.8 opacity.
+        params.alpha = 0.8f;
         params.gravity = Gravity.CENTER;
         windowManager.addView(crosshairView, params);
     }
@@ -310,7 +315,7 @@ public class PrismOverlayService extends Service {
         pill.addView(badge);
 
         fpsText = new TextView(this);
-        fpsText.setText(showFps ? "-- FPS" : "HUD");
+        fpsText.setText(showFps ? "Overlay refresh: -- Hz" : "HUD");
         fpsText.setTextColor(Color.WHITE);
         fpsText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         pill.addView(fpsText);
@@ -375,7 +380,7 @@ public class PrismOverlayService extends Service {
         expandedPanel.setLayoutParams(panelMargin);
 
         cpsText = new TextView(this);
-        cpsText.setText("CPS 0");
+        cpsText.setText("Widget taps/s: 0");
         cpsText.setTextColor(Color.parseColor("#EAF0F7"));
         cpsText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         expandedPanel.addView(cpsText);
@@ -387,11 +392,11 @@ public class PrismOverlayService extends Service {
         timerText.setPadding(0, dp(2), 0, dp(8));
         expandedPanel.addView(timerText);
 
-        Button tapBtn = makePanelButton("Tap CPS Test", "#1A00D4FF", "#00D4FF");
+        Button tapBtn = makePanelButton("Test Widget Tap", "#1A00D4FF", "#00D4FF");
         tapBtn.setOnClickListener(v -> {
             tapTimes.add(System.currentTimeMillis());
             pruneTaps();
-            cpsText.setText("CPS " + tapTimes.size());
+            cpsText.setText("Widget taps/s: " + tapTimes.size());
         });
         expandedPanel.addView(tapBtn);
 
@@ -407,12 +412,12 @@ public class PrismOverlayService extends Service {
         });
         expandedPanel.addView(crossBtn);
 
-        Button fpsToggleBtn = makePanelButton("Toggle FPS Readout", "#1FFFFFFF", "#FFFFFF");
+        Button fpsToggleBtn = makePanelButton("Toggle Overlay refresh", "#1FFFFFFF", "#FFFFFF");
         fpsToggleBtn.setOnClickListener(v -> {
             showFps = !showFps;
             prefs.edit().putBoolean("showFps", showFps).apply();
             if (fpsText != null) {
-                fpsText.setText(showFps ? "-- FPS" : "HUD");
+                fpsText.setText(showFps ? "Overlay refresh: -- Hz" : "HUD");
             }
             if (showFps && frameCallback == null) {
                 startFrameMonitor();
@@ -504,9 +509,9 @@ public class PrismOverlayService extends Service {
                 frameCount++;
                 long elapsed = frameTimeNanos - lastFpsTimestamp;
                 if (elapsed >= 1_000_000_000L) {
-                    int fps = Math.round(frameCount * 1_000_000_000f / elapsed);
-                    if (fpsText != null) {
-                        fpsText.setText(fps + " FPS");
+                    int refreshHz = Math.round(frameCount * 1_000_000_000f / elapsed);
+                    if (fpsText != null && showFps) {
+                        fpsText.setText("Overlay refresh: " + refreshHz + " Hz");
                     }
                     frameCount = 0;
                     lastFpsTimestamp = frameTimeNanos;
@@ -524,12 +529,21 @@ public class PrismOverlayService extends Service {
     }
 
     private void updateZoomOverlayLabels(boolean requested, String cameraStatus, String runtimeCompat) {
+        boolean realOk = "OK".equals(cameraStatus);
+        zoomHookAvailable = realOk;
+        if (!realOk) {
+            zoomActive = false;
+        }
         String modeTag = "toggle".equals(zoomMode) ? "TOGGLE" : "HOLD";
         if (zoomBtnLabel != null) {
-            zoomBtnLabel.setText(String.format("%.1fx %s", zoomLevel, requested ? "REQ" : "ZOOM"));
+            zoomBtnLabel.setText(realOk
+                ? String.format("%.1fx %s", zoomLevel, requested ? "ON" : "ZOOM")
+                : String.format("%.1fx ZOOM (Disabled)", zoomLevel));
+            zoomBtnLabel.setTextColor(Color.parseColor(realOk ? "#FFFFFF" : "#94A3B8"));
         }
         if (zoomModeText != null) {
-            zoomModeText.setText(modeTag + (requested ? " · ON" : " · IDLE"));
+            zoomModeText.setText(realOk ? modeTag + (requested ? " · ON" : " · IDLE") : modeTag + " · BLOCKED");
+            zoomModeText.setTextColor(Color.parseColor(realOk ? "#00D4FF" : "#64748B"));
         }
         if (zoomCompatText != null) {
             String shortCompat = "VERIFIED".equals(runtimeCompat)
@@ -538,9 +552,20 @@ public class PrismOverlayService extends Service {
             zoomCompatText.setText(shortCompat);
         }
         if (zoomStatusText != null) {
-            boolean realOk = "OK".equals(cameraStatus);
             zoomStatusText.setText(realOk ? "CAM: OK" : cameraStatus);
             zoomStatusText.setTextColor(Color.parseColor(realOk ? "#34D399" : "#FCD34D"));
+        }
+        if (zoomDisabledReasonText != null) {
+            zoomDisabledReasonText.setVisibility(realOk ? View.GONE : View.VISIBLE);
+            zoomDisabledReasonText.setText("Disabled: no verified camera backend");
+        }
+        if (zoomWidget != null) {
+            zoomWidget.setAlpha(realOk ? 1.0f : 0.72f);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Color.parseColor(realOk ? "#CC0D111A" : "#B310131C"));
+            bg.setCornerRadius(dp(16));
+            bg.setStroke(dp(1), Color.parseColor(realOk ? "#9900D4FF" : "#66FCD34D"));
+            zoomWidget.setBackground(bg);
         }
     }
 
@@ -559,6 +584,11 @@ public class PrismOverlayService extends Service {
     }
 
     private void dispatchZoomIpc(final boolean active) {
+        if (!zoomHookAvailable) {
+            zoomActive = false;
+            handler.post(() -> updateZoomOverlayLabels(false, "NO_FOV_HOOK", "NO_VERIFIED_BACKEND"));
+            return;
+        }
         zoomActive = active;
         final String command = active ? "ZOOM_ENABLE" : "ZOOM_DISABLE";
         final double targetFov = active ? computeProjectiveFov(75.0, zoomLevel) : 75.0;
@@ -653,6 +683,12 @@ public class PrismOverlayService extends Service {
         zoomStatusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
         zoomWidget.addView(zoomStatusText);
 
+        zoomDisabledReasonText = new TextView(this);
+        zoomDisabledReasonText.setText("Disabled: no verified camera backend");
+        zoomDisabledReasonText.setTextColor(Color.parseColor("#FDE68A"));
+        zoomDisabledReasonText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
+        zoomWidget.addView(zoomDisabledReasonText);
+
         syncInitialNativeZoomState();
 
         final WindowManager.LayoutParams params = new WindowManager.LayoutParams(
@@ -681,7 +717,7 @@ public class PrismOverlayService extends Service {
                         touchX = event.getRawX();
                         touchY = event.getRawY();
                         moved = false;
-                        if ("hold".equals(zoomMode)) {
+                        if (zoomHookAvailable && "hold".equals(zoomMode)) {
                             dispatchZoomIpc(true);
                         }
                         return true;
@@ -701,6 +737,10 @@ public class PrismOverlayService extends Service {
                     case MotionEvent.ACTION_CANCEL:
                         if (moved) {
                             prefs.edit().putInt("zoomX", params.x).putInt("zoomY", params.y).apply();
+                        }
+                        if (!zoomHookAvailable) {
+                            // Stay disabled and keep NO_FOV_HOOK reason visible; allow drag only.
+                            return true;
                         }
                         if ("hold".equals(zoomMode)) {
                             dispatchZoomIpc(false);

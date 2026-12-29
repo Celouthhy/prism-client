@@ -75,13 +75,19 @@ export function evaluateInstanceStatus(probe: EnvironmentProbeResult): InstanceE
     };
   }
 
-  if (probe.isolationKind === 'native_loader_ready' || probe.nativeLoaderPresent) {
+  const nativeVerified =
+    probe.nativeRuntimeCompatibility === 'VERIFIED' ||
+    (probe.isolationKind === 'native_loader_ready' &&
+      probe.nativeRuntimeCompatibility !== 'NO_VERIFIED_BACKEND' &&
+      probe.nativeCameraStatus !== 'NO_FOV_HOOK');
+
+  if (nativeVerified && probe.nativeLoaderPresent) {
     return {
       isTrulyIsolated: true,
       canLaunchIsolated: true,
       statusLabel: 'Native ARM64 Host Loader Ready',
       honestSummary:
-        'A compatible native libprism_loader.so runtime is present alongside your ARM64 Minecraft Bedrock base. PRISM can initialize and launch an isolated data directory separate from your official installation.',
+        'A verified native libprism_loader.so runtime is present alongside your ARM64 Minecraft Bedrock base. PRISM can initialize and launch separate game storage unused by your official installation.',
       recommendedMethod: 'native_loader',
     };
   }
@@ -190,7 +196,7 @@ export function buildManagedFilesFromProfile(
       path: 'global_resource_packs.json',
       label: 'Resource Pack Load Order',
       format: 'json',
-      description: 'Ordered list of queued PRISM resource packs for your isolated instance.',
+      description: 'Ordered list of queued PRISM resource packs in your PRISM workspace folder (not used by Minecraft).',
       content: buildGlobalResourcePacksJson(packs),
       updatedAt: now,
     },

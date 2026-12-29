@@ -150,7 +150,7 @@ export async function exportPrismWorldArchive(record: PrismWorldRecord): Promise
         seed: record.seed,
         bedrockVersion: record.bedrockVersion,
         createdAt: record.createdAt,
-        note: 'Metadata-only PRISM world scaffold. Create a playable world in your isolated Minecraft instance and import its .mcworld backup here for full binary backups.',
+        note: 'Metadata-only PRISM world scaffold stored in PRISM workspace (not read by Minecraft). Create a world in Minecraft and import its .mcworld backup here.',
       },
       null,
       2

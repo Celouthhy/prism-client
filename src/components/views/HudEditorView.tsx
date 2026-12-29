@@ -297,7 +297,7 @@ export function HudEditorView({
 
       {/* Honest layer note */}
       <div className="rounded-xl border border-white/[0.08] bg-[#0F131C]/60 px-4 py-3 text-xs text-slate-300 leading-relaxed">
-        <strong className="text-white">Layer breakdown:</strong> FPS, CPS, Session Timer, and Crosshair run live in the Android overlay (<span className="font-mono text-[var(--prism-accent)]">SYSTEM_ALERT_WINDOW</span>). Coordinates, Compass, and Armor require a world/server Behavior Pack (<span className="font-mono">@minecraft/server</span>). Keystrokes shown above are a layout preview.
+        <strong className="text-white">Layer breakdown:</strong> Overlay refresh (Hz), Widget taps/s, Session Timer, and Crosshair (alpha 0.8) run in the Android overlay (<span className="font-mono text-[var(--prism-accent)]">SYSTEM_ALERT_WINDOW</span>). They do not read Minecraft FPS or in-game clicks. Coordinates, Compass, and Armor require a world/server Behavior Pack (<span className="font-mono">@minecraft/server</span>). Keystrokes shown above are a layout preview.
       </div>
 
       {/* Element Picker & Inspector */}

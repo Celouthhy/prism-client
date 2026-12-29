@@ -29,8 +29,8 @@ import java.util.List;
 /**
  * Modular MB Loader-style Android environment & instance bridge for PRISM CLIENT.
  * Inspects the legitimate user-installed Minecraft Bedrock ARM64 base safely,
- * manages PRISM's own isolated app-data directory, pins direct launch shortcuts,
- * and checks honestly for any bundled native C++ loader library.
+ * manages PRISM's own workspace storage folder (not used by Minecraft), pins direct
+ * launch shortcuts, and checks honestly for any bundled native C++ loader library.
  *
  * Never modifies, replaces, or writes inside com.mojang.minecraftpe.
  */
@@ -157,7 +157,7 @@ public class PrismInstancePlugin extends Plugin {
             }
         }
 
-        // Independent PRISM app-data directory inside our own sandbox
+        // PRISM's own workspace folder inside app-external storage (NOT read/written by Minecraft)
         File prismBase = new File(ctx.getExternalFilesDir(null), "prism_instances");
         if (!prismBase.exists()) {
             prismBase.mkdirs();

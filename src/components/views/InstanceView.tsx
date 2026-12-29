@@ -378,7 +378,7 @@ export function InstanceView({
     setFiles((prev) =>
       prev.map((f) => (f.path === selectedFile.path ? { ...f, content: editorText, updatedAt: now } : f))
     );
-    onNotify(`Saved ${selectedFile.path} in PRISM isolated workspace.`, 'success');
+    onNotify(`Saved ${selectedFile.path} in PRISM workspace folder (not used by Minecraft).`, 'success');
   };
 
   const handleResetSingleFile = () => {

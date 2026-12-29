@@ -70,7 +70,10 @@ export const DEFAULT_LAUNCH_OPTIONS: LaunchOptionsConfig = {
 };
 
 export function resolveLoaderAdapters(probe: EnvironmentProbeResult | null): LoaderAdapterSpec[] {
-  const hasNativeLoader = Boolean(probe?.nativeLoaderPresent);
+  const hasVerifiedNativeLoader =
+    Boolean(probe?.nativeLoaderPresent) &&
+    probe?.nativeRuntimeCompatibility !== 'NO_VERIFIED_BACKEND' &&
+    probe?.nativeCameraStatus !== 'NO_FOV_HOOK';
   const arm64Ok = Boolean(probe?.deviceArm64 && probe?.baseHasArm64Split);
   const isNativeAndroid = probe?.platform === 'android-native';
 
@@ -79,18 +82,20 @@ export function resolveLoaderAdapters(probe: EnvironmentProbeResult | null): Loa
       id: 'prism_native_arm64_host',
       name: 'ARM64 Host Loader Adapter',
       kind: 'native_arm64_host',
-      status: hasNativeLoader ? 'ready' : 'native_required',
+      status: hasVerifiedNativeLoader ? 'ready' : 'native_required',
       license: 'Documented Adapter Interface (Bring-Your-Own NDK Runtime)',
       minBedrock: '1.20.80',
       summary:
-        'MB Loader-style modular hook designed to initialize a legitimate user-installed com.mojang.minecraftpe ARM64 split inside PRISM’s own UID sandbox.',
-      capabilityNote: hasNativeLoader
-        ? 'Native libprism_loader.so detected inside app nativeLibraryDir.'
-        : isNativeAndroid
-          ? arm64Ok
-            ? 'ARM64 Bedrock base detected. A compiled native C++ host library (libprism_loader.so) is not bundled in this build, so PRISM cannot redirect libminecraftpe.so yet.'
-            : 'Requires an ARM64 Android device, official Minecraft Bedrock ARM64 split APK, and a compiled native C++ host library.'
-          : 'Running in web browser. Native ARM64 ELF loading requires an Android NDK build on device.',
+        'Modular adapter interface for a future verified, licensed ARM64 runtime; currently ships fail-closed (NO_FOV_HOOK).',
+      capabilityNote: hasVerifiedNativeLoader
+        ? 'Verified native libprism_loader.so runtime reported.'
+        : probe?.nativeLoaderPresent
+          ? 'libprism_loader.so foundation is bundled, but no verified Minecraft runtime backend is attached (NO_FOV_HOOK).'
+          : isNativeAndroid
+            ? arm64Ok
+              ? 'ARM64 Bedrock base detected. No verified native camera/host backend is attached (NO_FOV_HOOK).'
+              : 'Requires an ARM64 Android device, official Minecraft Bedrock ARM64 split APK, and a verified native runtime backend.'
+            : 'Running in web browser. Native ARM64 ELF loading requires an Android build on device.',
     },
     {
       id: 'prism_shader_pipeline',
@@ -124,10 +129,10 @@ export function resolveLoaderAdapters(probe: EnvironmentProbeResult | null): Loa
       license: 'Android ShortcutManager + options.txt',
       minBedrock: '1.20.0',
       summary:
-        'Writes audio_music:0 and view-distance tweaks into isolated options.txt and creates Android home-screen direct launch shortcuts.',
+        'Writes audio_music:0 and view-distance drafts into PRISM workspace storage (not read by official Minecraft) and creates home-screen shortcuts.',
       capabilityNote: isNativeAndroid
-        ? 'Native ShortcutManager and externalFilesDir instance folders available.'
-        : 'Exports options.txt & shortcut spec JSON; home-screen pinning activates inside the Android APK.',
+        ? 'Native ShortcutManager and PRISM workspace storage folder available (Minecraft does not use this folder).'
+        : 'Exports options.txt draft & shortcut spec JSON; home-screen pinning activates inside the Android APK.',
     },
   ];
 }

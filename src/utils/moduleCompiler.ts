@@ -853,7 +853,7 @@ export async function compileActiveModulesAddon(
       '2. Open a COPY of your test world -> Settings -> Resource Packs -> Activate PRISM Modules RP.',
       '3. Open Behavior Packs -> Activate PRISM Modules BP (enable Beta APIs if prompted on older versions).',
       '4. In-world controls: Sneak to Zoom, watch your action bar for Compass / Coords / CPS / Armor.',
-      '5. For live FPS, floating buttons & centered crosshair overlay outside worlds, turn on the PRISM Android Overlay.',
+      '5. For overlay refresh rate, floating buttons & centered crosshair overlay outside worlds, turn on the PRISM Android Overlay.',
     ].join('\n')
   );
 

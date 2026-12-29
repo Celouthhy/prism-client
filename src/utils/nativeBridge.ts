@@ -119,8 +119,8 @@ export async function initializePrismInstanceDir(
       ok: res.initialized,
       path: res.instancePath,
       message: res.initialized
-        ? `Created isolated Android data directory: ${res.instancePath}`
-        : 'Could not initialize PRISM instance directory.',
+        ? `Created PRISM workspace folder (not used by Minecraft): ${res.instancePath}`
+        : 'Could not initialize PRISM workspace folder.',
     };
   } catch (err) {
     return {

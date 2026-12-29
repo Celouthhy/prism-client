@@ -71,6 +71,26 @@ test('evaluateInstanceStatus never labels official-only or web as isolated', () 
   assert.equal(nativeReady.isTrulyIsolated, true);
   assert.equal(nativeReady.canLaunchIsolated, true);
   assert.equal(nativeReady.recommendedMethod, 'native_loader');
+
+  const bundledNoBackend = evaluateInstanceStatus({
+    platform: 'android-native',
+    androidSdk: 35,
+    manufacturer: 'OnePlus',
+    officialMinecraftInstalled: true,
+    officialMinecraftVersion: '1.21.60',
+    deviceArm64: true,
+    baseHasArm64Split: true,
+    nativeLoaderPresent: true,
+    nativeLoaderLoaded: true,
+    nativeCameraStatus: 'NO_FOV_HOOK',
+    nativeRuntimeCompatibility: 'NO_VERIFIED_BACKEND',
+    userProfileCount: 1,
+    hasCrossProfileTarget: false,
+    oemCloneHint: null,
+    isolationKind: 'official_only',
+  });
+  assert.equal(bundledNoBackend.isTrulyIsolated, false);
+  assert.equal(bundledNoBackend.canLaunchIsolated, false);
 });
 
 test('buildMinecraftOptionsTxt and resource pack JSON reflect active profile', () => {
